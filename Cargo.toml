@@ -1,0 +1,35 @@
+[package]
+name = "vt-audio-check"
+version = "0.5.1"
+edition = "2024"
+description = "Offline Windows audio inspector and spectrogram viewer"
+license = "MIT"
+
+[dependencies]
+anyhow = "1.0"
+eframe = { version = "=0.37.0", default-features = false, features = ["clipboard", "links", "default_fonts", "glow", "x11", "wayland"] }
+rfd = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+fontdue = "0.9"
+crossbeam-channel = "0.5"
+walkdir = "2"
+rodio = { version = "0.23", default-features = false, features = ["playback"] }
+sha2 = "0.10"
+flate2 = "1"
+ctrlc = "3.5"
+realfft = "3"
+ureq = "3.1"
+
+[dev-dependencies]
+tempfile = "3"
+ebur128 = "0.1"
+
+[profile.release]
+lto = "thin"
+strip = true
+# One codegen unit lets LLVM optimise the DSP hot loops across the whole crate. `panic` stays
+# "unwind": a panicking worker must surface as an error in the UI, not abort the app.
+codegen-units = 1
+

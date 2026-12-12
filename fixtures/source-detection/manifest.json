@@ -1,0 +1,79 @@
+{
+  "about": "Expected source-detector results for the fixtures in this folder (regenerate audio with scripts/make-source-fixtures.ps1). Statuses are asserted exactly; ranges in `observations` document the measured values the thresholds were tuned against, with the thresholds themselves listed in `thresholds`. Fixtures are quiet synthetic noise, not music: re-tune with real recordings before trusting a threshold change.",
+  "thresholds": {
+    "cliff": "local drop >= 25 dB within ~1 kHz and tail >= 35 dB below the band under the edge (experimental.rs spectral_cliff)",
+    "lossy_cliff_hz": "edge below 19500 Hz => lossy-origin sign (CD converter filters sit at 20-22 kHz)",
+    "recompression": "mp3/mp2/aac/vorbis >= 192 kb/s with a steep edge below 17500 Hz",
+    "effective_bits": "declared > 16 and effective + 4 <= min(declared, 24)",
+    "upsample": "rate > 48000 and (99.9999% bandwidth < 24000 Hz or an edge/knee within 82%..100%+500 Hz of a lower standard rate's Nyquist)"
+  },
+  "files": {
+    "genuine_16_44.flac": {
+      "verdict": "likely_genuine",
+      "expect": { "lossy_origin": "no_signs_detected", "encoder_trace": "no_signs_detected", "upsampling": "not_applicable", "padded_bit_depth": "not_applicable", "recompression": "not_applicable" },
+      "observations": { "effective_bits": [16, 16] },
+      "note": "Full-band 16-bit noise; Lavf tag alone is not evidence."
+    },
+    "genuine_24_44.flac": {
+      "verdict": "likely_genuine",
+      "expect": { "lossy_origin": "no_signs_detected", "upsampling": "not_applicable", "padded_bit_depth": "no_signs_detected" },
+      "observations": { "effective_bits": [24, 24] }
+    },
+    "genuine_24_96.flac": {
+      "verdict": "likely_genuine",
+      "expect": { "lossy_origin": "no_signs_detected", "upsampling": "no_signs_detected", "padded_bit_depth": "no_signs_detected" },
+      "observations": { "effective_bits": [24, 24] }
+    },
+    "lossy_mp3_128_to_flac16.flac": {
+      "verdict": "likely_fake",
+      "expect": { "lossy_origin": "signs_detected", "encoder_trace": "no_signs_detected" },
+      "observations": { "cliff_hz": [16000, 17500] },
+      "note": "128 kb/s LAME low-pass (~16.6 kHz) inside a 16-bit FLAC."
+    },
+    "lossy_mp3_320_to_flac16.flac": {
+      "verdict": "likely_genuine",
+      "expect": { "lossy_origin": "no_signs_detected" },
+      "observations": { "cliff_hz": [19500, 21000] },
+      "known_limit": "320 kb/s MP3 low-pass (~20.2 kHz) is indistinguishable from a CD converter filter, so this false negative is expected. If it ever flips, update the docs."
+    },
+    "tag_lame_in_flac.flac": {
+      "verdict": "suspicious",
+      "expect": { "encoder_trace": "signs_detected", "lossy_origin": "no_signs_detected" },
+      "note": "Genuine audio carrying an encoded_by=LAME tag: the trace is a sign, not proof."
+    },
+    "upsample_swr_44_to_96.flac": {
+      "verdict": "fake_hi_res",
+      "expect": { "upsampling": "signs_detected", "padded_bit_depth": "no_signs_detected" },
+      "observations": { "cliff_hz": [24500, 27000], "effective_bits": [24, 24] },
+      "note": "ffmpeg's default resampler rolls off over ~6 kHz; matched through the knee."
+    },
+    "upsample_soxr_44_to_96.flac": {
+      "verdict": "fake_hi_res",
+      "expect": { "upsampling": "signs_detected" },
+      "observations": { "cliff_hz": [21000, 22500] },
+      "note": "Sharp soxr filter: edge sits right at the 44.1 kHz Nyquist."
+    },
+    "padded_16_to_24.flac": {
+      "verdict": "fake_hi_res",
+      "expect": { "padded_bit_depth": "signs_detected" },
+      "observations": { "effective_bits": [16, 16] }
+    },
+    "padded_16_gain_to_24.flac": {
+      "verdict": "fake_hi_res",
+      "expect": { "padded_bit_depth": "signs_detected" },
+      "observations": { "effective_bits": [17, 17] },
+      "note": "16-bit material attenuated by 0.5 before 24-bit export (the old 16-bit grid test missed this)."
+    },
+    "mp3_320_single.mp3": {
+      "verdict": "lossy",
+      "expect": { "recompression": "no_signs_detected", "lossy_origin": "not_applicable", "encoder_trace": "not_applicable" },
+      "observations": { "cliff_hz": [19800, 20800] }
+    },
+    "mp3_320_from_128.mp3": {
+      "verdict": "lossy",
+      "expect": { "recompression": "signs_detected" },
+      "observations": { "cliff_hz": [16000, 17500] },
+      "note": "128 kb/s decode re-encoded at 320 kb/s; edge at ~16.9 kHz is only ~600 Hz under the 17.5 kHz limit."
+    }
+  }
+}
