@@ -76,6 +76,18 @@ impl FreqWarp {
     }
 }
 
+/// Arrangement of the main window.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Layout {
+    /// The spectrogram grows with the window.
+    #[default]
+    Flexible,
+    /// Meters and playback controls in a column on the right.
+    SideMeters,
+    /// Only the spectrogram and a playback bar (also F11).
+    FullSpectrum,
+}
+
 /// Colour map used to paint spectrograms.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum ColorMap {
@@ -188,6 +200,10 @@ pub struct Settings {
     /// Look for a newer version at startup. On unless the user switches it off.
     /// (Not the old `check_updates`: that was saved as off by builds that never showed it.)
     pub update_notice: bool,
+    /// Switch interface animation off (sliding, fading, pulsing).
+    pub reduce_motion: bool,
+    /// How the main window is arranged around the spectrogram.
+    pub layout: Layout,
     /// Audio output used for previews; `None` follows the system default.
     pub output_device: Option<String>,
     pub auto_deep: bool,
@@ -216,6 +232,8 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             update_notice: true,
+            reduce_motion: false,
+            layout: Layout::default(),
             output_device: None,
             auto_deep: true,
             recursive: true,

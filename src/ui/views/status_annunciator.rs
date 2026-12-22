@@ -1,4 +1,4 @@
-use super::super::{materials, theme::*};
+use super::super::{materials, motion, theme::*};
 use eframe::egui::{self, Color32, RichText, Stroke, Ui, Vec2};
 use vt_audio_check::i18n::t;
 
@@ -25,12 +25,12 @@ pub fn render_status_annunciator(
         // VFD Status Readout
         if let Some((status, progress)) = active_status {
             // Refined compact pulsing amber indicator
-            materials::paint_jewel_led(
+            materials::paint_working_led(
                 ui.painter(),
                 ui.cursor().left_top() + Vec2::new(6.0, 10.0),
                 3.2,
                 AMBER_WARM,
-                true,
+                motion::pulse(ui.ctx()),
             );
             ui.add_space(14.0);
             ui.label(
@@ -54,10 +54,15 @@ pub fn render_status_annunciator(
                     egui::StrokeKind::Outside,
                 );
                 // Active fill bar
-                if p_clamped > 0.01 {
+                let shown = motion::eased_progress(
+                    ui.ctx(),
+                    egui::Id::unique("status_progress"),
+                    p_clamped,
+                );
+                if shown > 0.01 {
                     let fill_rect = egui::Rect::from_min_size(
                         p_rect.min,
-                        Vec2::new(p_rect.width() * p_clamped, p_rect.height()),
+                        Vec2::new(p_rect.width() * shown, p_rect.height()),
                     );
                     ui.painter().rect_filled(fill_rect, 2.0, AMBER_WARM);
                 }
@@ -98,12 +103,12 @@ pub fn render_status_annunciator(
 
         if is_detail_building {
             ui.add_space(10.0);
-            materials::paint_jewel_led(
+            materials::paint_working_led(
                 ui.painter(),
                 ui.cursor().left_top() + Vec2::new(6.0, 10.0),
                 2.8,
                 PHOSPHOR_CYAN,
-                true,
+                motion::pulse(ui.ctx()),
             );
             ui.add_space(12.0);
             ui.label(
@@ -138,12 +143,12 @@ pub fn render_status_annunciator(
 
         if is_exporting {
             ui.add_space(8.0);
-            materials::paint_jewel_led(
+            materials::paint_working_led(
                 ui.painter(),
                 ui.cursor().left_top() + Vec2::new(6.0, 10.0),
                 2.8,
                 GOLD_CHAMPAGNE,
-                true,
+                motion::pulse(ui.ctx()),
             );
             ui.add_space(12.0);
             ui.label(

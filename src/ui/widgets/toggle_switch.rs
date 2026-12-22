@@ -42,7 +42,7 @@ pub fn toggle_switch(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
     );
 
     // 2. Toggle Bat Position
-    let t = if *value { 1.0 } else { 0.0 };
+    let t = ui.ctx().animate_bool_responsive(response.id, *value);
     let bat_x = egui::lerp((rect.left() + 9.0)..=(rect.right() - 9.0), t);
     let bat_center = Pos2::new(bat_x, rect.center().y);
 
@@ -55,11 +55,7 @@ pub fn toggle_switch(ui: &mut Ui, value: &mut bool, label: &str) -> Response {
         egui::Color32::from_black_alpha(120),
     );
     // Metal head
-    let bat_color = if *value {
-        GOLD_CHAMPAGNE
-    } else {
-        egui::Color32::from_rgb(120, 130, 145)
-    };
+    let bat_color = egui::Color32::from_rgb(120, 130, 145).lerp_to_gamma(GOLD_CHAMPAGNE, t);
     painter.circle_filled(bat_center, bat_radius, bat_color);
     painter.circle_stroke(
         bat_center,

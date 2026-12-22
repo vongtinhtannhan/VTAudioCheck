@@ -1,4 +1,4 @@
-use super::super::{materials, theme::*};
+use super::super::{layout, materials, motion, theme::*};
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, RichText, Stroke, Ui, Vec2};
 use std::sync::Arc;
 use vt_audio_check::{
@@ -32,13 +32,60 @@ pub fn marker_color(code: &str) -> Color32 {
 pub struct ChamberOverlay<'a> {
     /// Playhead position in seconds (timeline of the file shown).
     pub playhead: Option<f64>,
+    pub playing: bool,
+    /// Previous image, fading out under the current one, and the opacity of the current one.
+    pub fade: Option<(&'a motion::Fade, f32)>,
+    /// Uncovered part (0..1 of the file) while the spectrum is being built.
+    pub reveal: Option<f32>,
+    /// Finding (start time) to light up after jumping to it, and how strongly.
+    pub flash: Option<(f64, f32)>,
     pub markers: &'a [Marker],
     pub loudness: &'a [LoudnessPoint],
     pub plr_psr: (Option<f64>, Option<f64>),
+    /// Height to leave free under the chamber for whatever the caller draws next.
+    pub below: f32,
+    /// Full-spectrum view: no loudness strip and no telemetry line.
+    pub minimal: bool,
     /// Output: a click (not a drag) on the spectrogram, in seconds.
     pub clicked: Option<f64>,
     /// Output: previous / next marker button, in seconds.
     pub jump: Option<f64>,
+}
+
+/// Covers what has been decoded but not uncovered yet, with a glowing line at the edge.
+fn paint_scan_line(ui: &Ui, area: Rect, zoom: [f32; 2], uncovered: f32) {
+    let fraction = (uncovered - zoom[0]) / (zoom[1] - zoom[0]).max(1e-6);
+    if fraction >= 1.0 {
+        return;
+    }
+    let x = area.left() + fraction.max(0.0) * area.width();
+    let painter = ui.painter().with_clip_rect(area.intersect(ui.clip_rect()));
+    // Same colour as the columns that are not decoded yet.
+    painter.rect_filled(
+        Rect::from_min_max(Pos2::new(x, area.top()), area.right_bottom()),
+        0.0,
+        Color32::from_rgb(24, 30, 39),
+    );
+    if fraction < 0.0 {
+        return;
+    }
+    let glow = 0.55 + 0.45 * motion::pulse(ui.ctx());
+    let steps = 14;
+    let step = 2.5;
+    for i in 0..steps {
+        let right = x - i as f32 * step;
+        let strength = (1.0 - i as f32 / steps as f32).powi(2) * 0.35 * glow;
+        painter.rect_filled(
+            Rect::from_x_y_ranges(right - step..=right, area.y_range()),
+            0.0,
+            PHOSPHOR_CYAN.gamma_multiply(strength),
+        );
+    }
+    painter.vline(
+        x,
+        area.y_range(),
+        Stroke::new(1.5, PHOSPHOR_CYAN.gamma_multiply(glow)),
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -168,20 +215,14 @@ pub fn render_optical_chamber(
         ui.add_space(8.0);
         if ui
             .button(RichText::new(t("Toàn bài", en)).color(TEXT_PRIMARY))
+            .on_hover_text(t("Kéo vùng trên phổ để phóng to thời gian", en))
             .clicked()
         {
             on_reset_zoom();
         }
 
-        ui.label(
-            RichText::new(t("Kéo vùng trên phổ để phóng to thời gian", en))
-                .small()
-                .color(TEXT_MUTED),
-        );
-    });
-
-    let total = preview.extent;
-    ui.horizontal_wrapped(|ui| {
+        ui.add_space(8.0);
+        let total = preview.extent;
         let mut start = zoom[0] as f64 * total;
         let mut end = zoom[1] as f64 * total;
         ui.label(
@@ -203,10 +244,24 @@ pub fn render_optical_chamber(
             *zoom = [(start / total) as f32, (end / total) as f32];
         }
     });
+    let total = preview.extent;
 
     // 2. Optical Chamber Frame Sizing (Optimized height for full page ergonomics)
     let channels = if *channel == 0 { preview.channels } else { 1 };
-    let desired_height = (channels as f32 * 140.0).clamp(200.0, 420.0);
+    let loudness_height = if overlay.minimal || overlay.loudness.is_empty() {
+        0.0
+    } else {
+        64.0
+    };
+    // Time axis, telemetry line and the spacing between the rows.
+    let footer = if overlay.minimal { 30.0 } else { 54.0 };
+    // `max_rect` scrolls with the content, so scrolling does not change the height.
+    let available = ui.max_rect().bottom() - ui.cursor().top();
+    let desired_height = layout::spectrum_height(
+        available,
+        footer + loudness_height + overlay.below,
+        channels,
+    );
     let desired_width = (ui.available_width() - 140.0).max(180.0);
     let shown = detail_preview.unwrap_or(preview);
     let frequency_display: &Display = &shown.display;
@@ -301,8 +356,18 @@ pub fn render_optical_chamber(
             );
 
             let response = ui.allocate_rect(inner_rect, egui::Sense::click_and_drag());
-            ui.painter()
-                .image(tex.id(), inner_rect, uv_rect, Color32::WHITE);
+            let mut tint = Color32::WHITE;
+            if let Some((old, opacity)) = overlay.fade {
+                let window =
+                    Rect::from_min_max(Pos2::new(old.window[0], v0), Pos2::new(old.window[1], v1));
+                ui.painter()
+                    .image(old.texture.id(), inner_rect, window, Color32::WHITE);
+                tint = Color32::WHITE.gamma_multiply(opacity);
+            }
+            ui.painter().image(tex.id(), inner_rect, uv_rect, tint);
+            if let Some(uncovered) = overlay.reveal {
+                paint_scan_line(ui, inner_rect, *zoom, uncovered);
+            }
 
             // Channel watermark text
             for ch in 0..channels {
@@ -396,6 +461,29 @@ pub fn render_optical_chamber(
                     marker.color,
                 );
             }
+            if let Some((time, strength)) = overlay.flash
+                && let Some(marker) = overlay
+                    .markers
+                    .iter()
+                    .find(|m| (m.start - time).abs() < 1e-6)
+                && marker.end >= origin
+                && marker.start <= origin + span
+            {
+                let x0 = x_of(marker.start).max(inner_rect.left());
+                let x1 = x_of(marker.end).min(inner_rect.right()).max(x0 + 3.0);
+                // Closes in on the finding while it fades, so a very short one is seen too.
+                let halo = 26.0 * strength;
+                let band = Rect::from_x_y_ranges(x0 - halo..=x1 + halo, inner_rect.y_range())
+                    .intersect(inner_rect);
+                ui.painter()
+                    .rect_filled(band, 0.0, marker.color.gamma_multiply(0.45 * strength));
+                ui.painter().rect_stroke(
+                    band,
+                    0.0,
+                    Stroke::new(1.5, marker.color.gamma_multiply(strength)),
+                    egui::StrokeKind::Inside,
+                );
+            }
             if let Some(pos) = response.hover_pos()
                 && pos.y >= strip.top() - 3.0
             {
@@ -428,6 +516,14 @@ pub fn render_optical_chamber(
                 && playhead >= origin
                 && playhead <= origin + span
             {
+                // Zoomed in, the playhead crosses many pixels a second: draw more often. On a
+                // whole track the usual rate already looks continuous.
+                if overlay.playing
+                    && motion::enabled(ui.ctx())
+                    && f64::from(inner_rect.width()) > 40.0 * span
+                {
+                    motion::fast_repaint(ui.ctx());
+                }
                 let x = x_of(playhead);
                 ui.painter().line_segment(
                     [
@@ -523,10 +619,10 @@ pub fn render_optical_chamber(
     }
 
     // Loudness over time (LUFS-M / LUFS-S), aligned with the spectrogram's time axis.
-    if !overlay.loudness.is_empty()
+    if loudness_height > 0.0
         && let Some(inner) = chamber_inner
     {
-        let height = 84.0;
+        let height = loudness_height;
         let (area, _) = ui.allocate_exact_size(
             Vec2::new(ui.available_width(), height),
             egui::Sense::hover(),
@@ -636,6 +732,9 @@ pub fn render_optical_chamber(
     }
 
     // Chamber Telemetry Watermark line
+    if overlay.minimal {
+        return;
+    }
     ui.label(
         RichText::new(format!(
             "OPTICAL CHAMBER // {} · {} · {} · {:.0} → {:.0} dBFS",

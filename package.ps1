@@ -31,9 +31,12 @@ New-Item -ItemType Directory -Force -Path $packageRoot,$packageTools,$packageLic
 [IO.File]::WriteAllText((Join-Path $packageRoot 'portable-mode'),'Use local data folder for portable operation.')
 Copy-Item -LiteralPath 'target\x86_64-pc-windows-msvc\release\vt-audio-check.exe' -Destination (Join-Path $packageRoot 'VT Audio Check.exe') -Force
 Copy-Item -LiteralPath 'target\x86_64-pc-windows-msvc\release\vt-audio-check-cli.exe' -Destination $packageRoot -Force
-foreach ($documentName in @('HUONG_DAN.html','README.md','LICENSE','THIRD_PARTY_NOTICES.md','VERIFICATION.md')) {
+foreach ($documentName in @('HUONG_DAN.html','README.md','LICENSE','THIRD_PARTY_NOTICES.md')) {
     Copy-Item -LiteralPath $documentName -Destination $packageRoot -Force
 }
+# dist\portable is reused between builds and shipped whole: drop a document no longer included.
+$staleDocument = Join-Path $packageRoot 'VERIFICATION.md'
+if (Test-Path -LiteralPath $staleDocument) {Remove-Item -LiteralPath $staleDocument -Force}
 foreach ($toolName in @('ffmpeg.exe','ffprobe.exe')) {
     Copy-Item -LiteralPath (Join-Path 'tools' $toolName) -Destination $packageTools -Force
 }
@@ -67,7 +70,7 @@ $checksums = foreach ($binaryPath in @('VT Audio Check.exe','vt-audio-check-cli.
     [PSCustomObject]@{path=$binaryPath;sha256=(Get-FileHash -LiteralPath $absoluteBinary -Algorithm SHA256).Hash}
 }
 $checksums | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $packageRoot 'checksums.json') -Encoding utf8
-$archivePath = Join-Path $PSScriptRoot 'dist\VT-Audio-Check-0.5.1-Windows-x64.zip'
+$archivePath = Join-Path $PSScriptRoot 'dist\VT-Audio-Check-0.6.0-Windows-x64.zip'
 $temporaryArchive = Join-Path $PSScriptRoot ('dist\portable-build-' + [Guid]::NewGuid().ToString('N') + '.zip')
 & 'C:\Program Files\7-Zip\7z.exe' a -tzip -mx=1 $temporaryArchive (Join-Path $packageRoot '*') '-xr!data'
 if ($LASTEXITCODE -ne 0) {throw 'Portable archive failed'}
@@ -76,8 +79,8 @@ if (-not $NsisCompiler) {$NsisCompiler = Join-Path $PSScriptRoot 'tools\build\ta
 if (Test-Path -LiteralPath $NsisCompiler) {
     & $NsisCompiler /V2 /INPUTCHARSET UTF8 'installer.nsi'
     if ($LASTEXITCODE -ne 0) {throw 'Installer build failed'}
-    Invoke-Signing @((Join-Path $PSScriptRoot 'dist\VT-Audio-Check-0.5.1-Setup.exe'))
+    Invoke-Signing @((Join-Path $PSScriptRoot 'dist\VT-Audio-Check-0.6.0-Setup.exe'))
 } else {Write-Warning 'NSIS compiler absent: portable package prepared, installer not built'}
-& 'C:\Program Files\7-Zip\7z.exe' a -tzip -mx=5 (Join-Path $PSScriptRoot 'dist\VT-Audio-Check-0.5.1-Source.zip') 'src' 'tests' 'examples' 'scripts' 'assets' 'build.rs' 'Cargo.toml' 'Cargo.lock' 'toolchain-version.txt' 'HUONG_DAN.html' 'README.md' 'LICENSE' 'THIRD_PARTY_NOTICES.md' 'VERIFICATION.md' 'build.ps1' 'package.ps1' 'installer.nsi' 'KE_HOACH_VT_AUDIO_CHECK.md' '.gitignore'
+& 'C:\Program Files\7-Zip\7z.exe' a -tzip -mx=5 (Join-Path $PSScriptRoot 'dist\VT-Audio-Check-0.6.0-Source.zip') 'src' 'tests' 'examples' 'scripts' 'assets' 'build.rs' 'Cargo.toml' 'Cargo.lock' 'toolchain-version.txt' 'HUONG_DAN.html' 'README.md' 'LICENSE' 'THIRD_PARTY_NOTICES.md' 'build.ps1' 'package.ps1' 'installer.nsi' '.gitignore'
 if ($LASTEXITCODE -ne 0) {throw 'Source archive failed'}
 Get-FileHash -LiteralPath $archivePath -Algorithm SHA256

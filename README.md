@@ -1,15 +1,15 @@
-# VT Audio Check 0.5.1
+# VT Audio Check 0.6.0
 
 Ứng dụng Windows viết bằng Rust để xem phổ nhạc, đọc thông tin và tự kiểm tra sâu. Mọi xử lý chạy trên máy, không cần tài khoản hoặc tải nhạc lên mạng. Ngoại lệ duy nhất là mục báo bản mới (mặc định bật, tắt được trong Cấu hình → Giao diện): lúc khởi động app hỏi file.vppdangngoan.shop phiên bản mới nhất và không gửi dữ liệu nào về file của bạn.
 
 ## Chạy
 
 - Mở `VT Audio Check.exe` ở thư mục gốc hoặc trong `dist/portable`. Mỗi lần khởi động, cửa sổ mặc định maximized (phóng to vùng làm việc); vẫn có thể khôi phục kích thước cửa sổ.
-- Gói portable: `dist/VT-Audio-Check-0.5.1-Windows-x64.zip`.
-- Installer theo người dùng, không yêu cầu admin: `dist/VT-Audio-Check-0.5.1-Setup.exe`.
-- Mã nguồn đóng gói: `dist/VT-Audio-Check-0.5.1-Source.zip`.
+- Gói portable: `dist/VT-Audio-Check-0.6.0-Windows-x64.zip`.
+- Installer theo người dùng, không yêu cầu admin: `dist/VT-Audio-Check-0.6.0-Setup.exe`.
+- Mã nguồn đóng gói: `dist/VT-Audio-Check-0.6.0-Source.zip`.
 
-Nếu executable cũ đang mở và không thể thay thế, bản mới được đặt tên `VT Audio Check 0.5.1.exe`. Giữ thư mục `tools` cạnh executable khi di chuyển.
+Nếu executable cũ đang mở và không thể thay thế, bản mới được đặt tên `VT Audio Check 0.6.0.exe`. Giữ thư mục `tools` cạnh executable khi di chuyển.
 
 Luồng mặc định: **Mở file → metadata và phổ vẽ dần → phổ tổng quan hoàn tất → tự kiểm tra sâu**. Dừng kiểm tra sâu vẫn giữ phổ. Không tự thay liên kết định dạng nhạc của Windows.
 
@@ -43,6 +43,8 @@ Luồng mặc định: **Mở file → metadata và phổ vẽ dần → phổ t
 | Báo cáo tiếng Anh | HTML, PNG, PDF theo ngôn ngữ giao diện; CLI thêm `--lang en`. CSV và JSON giữ nguyên |
 | Thiết bị phát | Chọn loa/USB DAC trong Cấu hình → Giao diện & nghe thử; thiết bị bị rút thì phát bằng mặc định |
 | Chép ảnh phổ | Menu Xuất kết quả → Chép ảnh phổ, dán thẳng vào chat hoặc trình vẽ |
+| Bố cục phổ | Cấu hình → Giao diện: A. Co giãn (mặc định, phổ cao theo cửa sổ), B. Cột đo bên phải, C. Toàn phổ; F11 bật/tắt nhanh toàn phổ |
+| Hiệu ứng giao diện | Vạch phát chạy mượt và phổ đang phóng to tự sang trang theo nhạc, vạch quét khi dựng phổ, chuyển mờ sang phổ chi tiết, nháy sáng điểm cảnh báo vừa nhảy tới. Tắt bằng Cấu hình → Giao diện → Giảm chuyển động |
 | Báo bản mới | Mặc định bật; so với phiên bản đăng trên [Kho Phần Mềm](https://file.vppdangngoan.shop/ung-dung?id=19). Chỉ hiện liên kết, không tự tải hay cài |
 | A/B có đồng bộ | Căn thời gian bằng tương quan chéo (90 giây đầu), phổ hiệu A − B, nghe A/B tức thì tại cùng vị trí (phím B), khớp loudness bằng cách giảm bản to hơn |
 | Toàn vẹn | FLAC: MD5 nhúng so với âm thanh giải mã + CRC từng frame; WavPack/APE/TAK/TTA/ALAC: giải mã toàn bộ có kiểm CRC. AccurateRip/CUETools cần cơ sở dữ liệu trực tuyến nên không có trong công cụ ngoại tuyến này |

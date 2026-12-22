@@ -33,6 +33,6 @@ try {
 $binarySource = Join-Path $PSScriptRoot 'target\x86_64-pc-windows-msvc\release\vt-audio-check.exe'
 $binaryDestination = Join-Path $PSScriptRoot 'VT Audio Check.exe'
 try { Copy-Item -LiteralPath $binarySource -Destination $binaryDestination -Force }
-catch { $binaryDestination = Join-Path $PSScriptRoot 'VT Audio Check 0.5.1.exe';Copy-Item -LiteralPath $binarySource -Destination $binaryDestination -Force }
+catch { $binaryDestination = Join-Path $PSScriptRoot 'VT Audio Check 0.6.0.exe';Copy-Item -LiteralPath $binarySource -Destination $binaryDestination -Force }
 Write-Output "Built: $binaryDestination"
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'target\x86_64-pc-windows-msvc\release\vt-audio-check-cli.exe') -Destination (Join-Path $PSScriptRoot 'vt-audio-check-cli.exe') -Force

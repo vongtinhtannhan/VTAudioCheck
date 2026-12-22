@@ -12,8 +12,9 @@ pub(super) struct UpdateState {
 
 /// Asks the store for the latest version on a thread, unless the user switched it off.
 /// A failed request is silent: being offline is normal.
+/// Unit tests build the whole `App`, so they never reach the real store.
 fn start_check(enabled: bool) -> Option<Receiver<Release>> {
-    if !enabled {
+    if !enabled || cfg!(test) {
         return None;
     }
     let (tx, rx) = std::sync::mpsc::channel();
@@ -109,6 +110,13 @@ mod tests {
     fn the_check_is_on_by_default_and_sends_nothing_when_switched_off() {
         assert!(vt_audio_check::config::Settings::default().update_notice);
         assert!(start_check(false).is_none());
+    }
+
+    #[test]
+    fn unit_tests_never_ask_the_store() {
+        assert!(start_check(true).is_none());
+        let (app, _dir) = app_with(0);
+        assert!(app.update.pending.is_none());
     }
 
     #[test]

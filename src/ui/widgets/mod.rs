@@ -92,6 +92,7 @@ mod tests {
                         crate::ui::views::render_transport_deck(
                             ui,
                             false,
+                            crate::ui::views::DeckStyle::Row,
                             &mut state,
                             false,
                             (0., 0.),

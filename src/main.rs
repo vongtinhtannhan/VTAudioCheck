@@ -31,6 +31,7 @@ use std::{
 };
 use vt_audio_check::{
     backend::Cancel,
+    config::Layout,
     config::Settings,
     detail,
     dsp::Preview,
@@ -155,11 +156,19 @@ struct App {
     /// Spectrum image being rendered for the clipboard.
     clipboard: Option<std::sync::mpsc::Receiver<Result<egui::ColorImage, String>>>,
     transport_state: ui::TransportState,
+    layout_state: ui::layout::LayoutState,
+    /// Layout on screen this frame: the chosen one, or the full spectrum opened with F11.
+    layout: Layout,
+    /// Height of the playback row measured last frame, kept free under the spectrogram.
+    deck_height: f32,
     /// Playhead on the timeline of the selected file (seconds) and the shift of the file that
     /// is actually playing (comparison file B is shifted by the alignment).
     playhead: Option<f64>,
     play_offset: f64,
     live: LiveAnalyzer,
+    /// Frame time of the last live analysis step.
+    live_updated: Option<f64>,
+    motion: ui::motion::SpectrumMotion,
     live_texture: Option<egui::TextureHandle>,
     table_open: bool,
     album: album_view::AlbumState,
@@ -256,9 +265,14 @@ impl App {
             export: None,
             clipboard: None,
             transport_state: ui::TransportState::default(),
+            layout_state: Default::default(),
+            layout: Layout::default(),
+            deck_height: 96.0,
             playhead: None,
             play_offset: 0.,
             live: LiveAnalyzer::new(),
+            live_updated: None,
+            motion: Default::default(),
             live_texture: None,
             table_open: false,
             album: Default::default(),
@@ -578,6 +592,7 @@ impl App {
         }
         self.texture_dirty = true;
         self.texture = None;
+        self.motion = Default::default();
         self.zoom = [0., 1.];
     }
     /// Loads a cached preview in the background. `key` is the cache key when known (history
@@ -849,7 +864,7 @@ impl App {
             }
         }
         self.start();
-        self.poll_detail();
+        self.poll_detail(ctx);
         self.poll_features(ctx);
         self.poll_clipboard(ctx);
         if self.playback.as_ref().is_some_and(|p| p.took_fallback()) {
@@ -953,6 +968,7 @@ impl App {
             entry.status = "Đang chờ".into();
             entry.preview = None;
             self.texture = None;
+            self.motion = Default::default();
             self.paused = false;
         }
         if self.entries.get(self.selected).is_some_and(|e| !e.done) {
@@ -1444,19 +1460,53 @@ impl App {
             .unwrap_or_default()
             .to_string_lossy()
             .to_string();
-        ui.add_space(6.);
-        ui.add(
-            egui::Label::new(
-                RichText::new(name)
-                    .size(20.)
-                    .strong()
-                    .color(ui::TEXT_PRIMARY),
-            )
-            .truncate(),
+        let path = self.entries[index].path.to_string_lossy().into_owned();
+        let title = egui::Label::new(
+            RichText::new(name)
+                .size(16.)
+                .strong()
+                .color(ui::TEXT_PRIMARY),
         )
-        .on_hover_text(self.entries[index].path.to_string_lossy());
+        .truncate();
+        if self.layout == Layout::FullSpectrum {
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let leave = if en {
+                        "Leave full view (F11)"
+                    } else {
+                        "Thoát toàn phổ (F11)"
+                    };
+                    if ui.button(leave).clicked() {
+                        self.layout = self.layout_state.update(self.prefs.layout, true, true);
+                        ui.ctx().request_repaint();
+                    }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(title).on_hover_text(path);
+                    });
+                });
+            });
+            self.spectrum(ui);
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.add(egui::Label::new(
+                RichText::new(
+                    self.entries[index]
+                        .path
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy(),
+                )
+                .size(16.)
+                .strong()
+                .color(ui::TEXT_PRIMARY),
+            ))
+            .on_hover_text(path);
+            if let Some(meta) = &self.entries[index].metadata {
+                ui::render_meta_badges(ui, meta);
+            }
+        });
         if let Some(meta) = &self.entries[index].metadata {
-            ui::render_meta_badges(ui, meta);
             if meta.audio_streams > 1 {
                 ui.label(
                     RichText::new(if en {
@@ -1477,7 +1527,7 @@ impl App {
         } else {
             ui.label(RichText::new(t("Đang chờ thông tin file…", en)).color(ui::TEXT_MUTED));
         }
-        ui.add_space(8.);
+        ui.add_space(4.);
         ui.horizontal_wrapped(|ui| {
             for (tab, label) in [
                 if en {
@@ -1559,20 +1609,65 @@ impl App {
 
         let mut reset_zoom = false;
         let markers = self.markers();
+        let ctx = ui.ctx().clone();
+        let playing = self.playback.is_some();
+        let playhead = self.motion.playhead(&ctx, self.playhead, playing);
+        self.motion.follow(
+            &ctx,
+            &mut self.zoom,
+            playhead,
+            preview.extent,
+            playing && self.drag_start.is_none(),
+        );
+        let reveal = self.motion.reveal(
+            &ctx,
+            (preview.seconds / preview.extent.max(1e-9)) as f32,
+            preview.complete,
+        );
+        let flash = self.motion.flash_now(&ctx);
+        let fade_in = self.motion.fade_in(&ctx);
         let deep = self.entries[self.selected]
             .report
             .as_ref()
             .and_then(|r| r.deep.as_ref());
         let mut overlay = ui::ChamberOverlay {
-            playhead: self.playhead,
+            playhead,
+            playing,
+            fade: self.motion.fade.as_ref().map(|fade| (fade, fade_in)),
+            reveal,
+            flash,
             markers: &markers,
             loudness: deep.map_or(&[], |d| d.loudness_series.as_slice()),
             plr_psr: (deep.and_then(|d| d.plr_db), deep.and_then(|d| d.psr_db)),
+            below: match self.layout {
+                Layout::Flexible => self.deck_height,
+                Layout::SideMeters => 0.0,
+                Layout::FullSpectrum => self.deck_height,
+            },
+            minimal: self.layout == Layout::FullSpectrum,
             clicked: None,
             jump: None,
         };
+        // Layout B keeps a column on the right for the meters and the playback controls.
+        let side = self.layout == Layout::SideMeters;
+        let column = 210.0;
+        let row_height = ui.available_height();
+        let top = ui.cursor().min;
+        let chamber_width = if side {
+            (ui.available_width() - column - 8.0).max(360.0)
+        } else {
+            ui.available_width()
+        };
+        let mut chamber_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(egui::Rect::from_min_size(
+                    top,
+                    Vec2::new(chamber_width, row_height),
+                ))
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
         ui::render_optical_chamber(
-            ui,
+            &mut chamber_ui,
             en,
             self.texture.as_ref(),
             &preview,
@@ -1595,6 +1690,7 @@ impl App {
             self.play_from(time);
         }
         if let Some(time) = jump {
+            self.motion.flash(&ctx, time);
             self.jump_to(time);
         }
 
@@ -1609,14 +1705,35 @@ impl App {
             .map(|p| p.levels())
             .unwrap_or((0.0, 0.0));
 
-        ui.add_space(8.0);
+        let chamber = chamber_ui.min_rect();
+        let style = match self.layout {
+            Layout::Flexible => ui::DeckStyle::Row,
+            Layout::SideMeters => ui::DeckStyle::Column,
+            Layout::FullSpectrum => ui::DeckStyle::Bar,
+        };
+        let mut deck_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(if side {
+                    egui::Rect::from_min_size(
+                        egui::pos2(chamber.right() + 8.0, top.y),
+                        Vec2::new(column, row_height),
+                    )
+                } else {
+                    egui::Rect::from_min_size(
+                        egui::pos2(top.x, chamber.bottom() + 4.0),
+                        Vec2::new(chamber_width, row_height),
+                    )
+                })
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
         let mut play_action = false;
         let mut play_10s_action = false;
         let mut stop_action = false;
 
         ui::render_transport_deck(
-            ui,
+            &mut deck_ui,
             en,
+            style,
             &mut self.transport_state,
             is_playing,
             levels,
@@ -1637,6 +1754,15 @@ impl App {
         if stop_action {
             self.playback = None;
         }
+        let deck = deck_ui.min_rect();
+        if !side && (deck.height() + 4.0 - self.deck_height).abs() > 0.5 {
+            self.deck_height = deck.height() + 4.0;
+            ui.ctx().request_repaint();
+        }
+        ui.advance_cursor_after_rect(chamber.union(deck));
+        if self.layout == Layout::FullSpectrum {
+            return;
+        }
         ui.add_space(6.0);
         ui::render_live_analyzer(
             ui,
@@ -1648,7 +1774,7 @@ impl App {
         );
         ui.label(
             RichText::new(t(
-                "Phím tắt: Space phát/dừng · ←/→ lùi/tiến 5 giây (Shift 1 giây, Ctrl 30 giây) · PageUp/PageDown điểm cảnh báo · Home về đầu vùng · B đổi A/B",
+                "Phím tắt: Space phát/dừng · ←/→ lùi/tiến 5 giây (Shift 1 giây, Ctrl 30 giây) · PageUp/PageDown điểm cảnh báo · Home về đầu vùng · B đổi A/B · F11 toàn phổ",
                 en,
             ))
             .small()
@@ -1709,6 +1835,7 @@ impl App {
                 ((end + 0.5).min(extent) / extent) as f32,
             ];
             self.playhead = Some(start);
+            self.motion.flash(ui.ctx(), start);
             self.tab = 0;
         }
         if run_integrity {
@@ -1728,6 +1855,7 @@ impl eframe::App for App {
         let en = self.prefs.language == "en";
         let ctx = ui.ctx().clone();
         ctx.set_zoom_factor(self.prefs.ui_scale);
+        ui::motion::set_reduced(&ctx, self.prefs.reduce_motion);
         self.upload_textures(&ctx);
         self.handle_keys(&ctx);
         self.update_live(&ctx);
@@ -1745,14 +1873,24 @@ impl eframe::App for App {
         {
             self.add(files);
         }
-        egui::Panel::top("toolbar")
-            .resizable(false)
-            .frame(
-                egui::Frame::new()
-                    .fill(ui::FACEPLATE_BG)
-                    .inner_margin(egui::Margin::symmetric(14, 8)),
-            )
-            .show(ui, |ui| self.toolbar(ui));
+        let toggle_full = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F11));
+        self.layout =
+            self.layout_state
+                .update(self.prefs.layout, toggle_full, !self.entries.is_empty());
+        let full = self.layout == Layout::FullSpectrum;
+        if full {
+            self.tab = 0;
+        }
+        if !full {
+            egui::Panel::top("toolbar")
+                .resizable(false)
+                .frame(
+                    egui::Frame::new()
+                        .fill(ui::FACEPLATE_BG)
+                        .inner_margin(egui::Margin::symmetric(14, 8)),
+                )
+                .show(ui, |ui| self.toolbar(ui));
+        }
 
         let mut stop_active = false;
         let mut stop_playback = false;
@@ -1809,15 +1947,17 @@ impl eframe::App for App {
             self.playback = None;
         }
 
-        egui::Panel::left("library")
-            .resizable(true)
-            .default_size(260.)
-            .min_size(210.)
-            .frame(egui::Frame::new().fill(ui::CARD_BG).inner_margin(12))
-            .show(ui, |ui| self.sidebar(ui));
+        if !full {
+            egui::Panel::left("library")
+                .resizable(true)
+                .default_size(260.)
+                .min_size(210.)
+                .frame(egui::Frame::new().fill(ui::CARD_BG).inner_margin(12))
+                .show(ui, |ui| self.sidebar(ui));
+        }
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(ui::CHASSIS_BG).inner_margin(16))
+            .frame(egui::Frame::new().fill(ui::CHASSIS_BG).inner_margin(10))
             .show(ui, |ui| self.detail(ui));
         self.confirm_clear_ui(&ctx);
         egui::Window::new(t("Cấu hình phân tích", en))

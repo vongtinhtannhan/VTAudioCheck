@@ -3,7 +3,7 @@ Unicode true
 Name "VT Audio Check"
 Icon "assets\branding\app.ico"
 UninstallIcon "assets\branding\app.ico"
-OutFile "dist\VT-Audio-Check-0.5.1-Setup.exe"
+OutFile "dist\VT-Audio-Check-0.6.0-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\VT Audio Check"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -29,10 +29,10 @@ Page custom CompletionPage CompletionLeave
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
-VIProductVersion "0.5.1.0"
+VIProductVersion "0.6.0.0"
 VIAddVersionKey /LANG=1033 "ProductName" "VT Audio Check"
 VIAddVersionKey /LANG=1033 "FileDescription" "VT Audio Check per-user installer"
-VIAddVersionKey /LANG=1033 "FileVersion" "0.5.1"
+VIAddVersionKey /LANG=1033 "FileVersion" "0.6.0"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright (c) 2026 Vong Tình Tán Nhân (VPP Đặng Ngoan)"
 
 Function CompletionPage
@@ -94,7 +94,7 @@ Section "Application"
   FileClose $0
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\VT Audio Check" "DisplayName" "VT Audio Check"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\VT Audio Check" "DisplayVersion" "0.5.1"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\VT Audio Check" "DisplayVersion" "0.6.0"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\VT Audio Check" "Publisher" "Vong Tình Tán Nhân (VPP Đặng Ngoan)"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\VT Audio Check" "URLInfoAbout" "http://vppdangngoan.shop"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\VT Audio Check" "UninstallString" '"$INSTDIR\Uninstall.exe"'

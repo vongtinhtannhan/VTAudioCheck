@@ -110,6 +110,18 @@ pub fn paint_recessed_chamber(painter: &Painter, rect: Rect, corner_radius: f32)
     );
 }
 
+/// A lit LED whose lamp breathes with `glow` (0..1) while work is running.
+pub fn paint_working_led(painter: &Painter, center: Pos2, radius: f32, color: Color32, glow: f32) {
+    let lamp = Color32::from_rgb(color.r() / 4, color.g() / 4, color.b() / 4)
+        .lerp_to_gamma(color, 0.25 + 0.75 * glow);
+    painter.circle_filled(
+        center,
+        radius + 3.0 + 4.0 * glow,
+        color.gamma_multiply(0.22 * glow),
+    );
+    paint_jewel_led(painter, center, radius, lamp, true);
+}
+
 pub fn paint_jewel_led(painter: &Painter, center: Pos2, radius: f32, color: Color32, active: bool) {
     // Metallic bezel ring
     painter.circle_filled(center, radius + 2.0, Color32::from_rgb(45, 55, 70));

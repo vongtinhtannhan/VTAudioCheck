@@ -13,7 +13,7 @@ use std::{
 use vt_audio_check::i18n::t;
 use vt_audio_check::{
     compare,
-    config::{ColorMap, FreqWarp, Settings},
+    config::{ColorMap, FreqWarp, Layout, Settings},
     detail,
     model::clock,
     playback::{self, Playback},
@@ -29,11 +29,12 @@ impl App {
             drop(job.handle);
         }
         self.detail_preview = None;
+        self.motion.fade = None;
         self.view_signature.clear();
         self.resolved_signature.clear();
         self.texture_dirty = true;
     }
-    pub(super) fn poll_detail(&mut self) {
+    pub(super) fn poll_detail(&mut self, ctx: &egui::Context) {
         let result = self.detail_job.as_ref().and_then(|j| j.rx.try_recv().ok());
         let finished = self
             .detail_job
@@ -58,6 +59,14 @@ impl App {
                         } else {
                             preview
                         };
+                        // The overview on screen fades out under the sharper image.
+                        if self.tab == 0
+                            && !self.texture_dirty
+                            && self.detail_preview.is_none()
+                            && let Some(overview) = self.texture.take()
+                        {
+                            self.motion.begin_fade(ctx, overview, self.zoom);
+                        }
                         self.detail_preview = Some(preview);
                         self.texture_dirty = true;
                         self.notice = "Đã tạo phổ chi tiết từ vùng âm thanh gốc.".into();
@@ -156,8 +165,11 @@ impl App {
         if signature != self.view_signature {
             self.view_signature = signature.clone();
             self.view_changed = Instant::now();
-            self.detail_preview = None;
-            self.texture_dirty = true;
+            self.motion.fade = None;
+            // Already showing the overview: no need to upload it again for every scroll step.
+            if self.detail_preview.take().is_some() {
+                self.texture_dirty = true;
+            }
             if let Some(job) = &self.detail_job {
                 job.cancel.store(true, Ordering::Relaxed);
             }
@@ -1157,6 +1169,8 @@ fn reset_tab(tab: SettingsTab, prefs: &mut Settings, auto_deep: &mut bool, fft_s
             prefs.ui_scale = defaults.ui_scale;
             prefs.playback_volume = defaults.playback_volume;
             prefs.restore_session = defaults.restore_session;
+            prefs.reduce_motion = defaults.reduce_motion;
+            prefs.layout = defaults.layout;
         }
         SettingsTab::Storage => {
             prefs.cache_mb = defaults.cache_mb;
@@ -1601,6 +1615,35 @@ fn interface_tab(ui: &mut egui::Ui, prefs: &mut Settings, en: bool) {
             ),
             "",
             |ui| switch(ui, &mut prefs.restore_session),
+        );
+        row(
+            ui,
+            tr("Bố cục phổ", "Spectrum layout"),
+            tr(
+                "F11 bật hoặc tắt nhanh chế độ toàn phổ.",
+                "F11 switches the full-spectrum view on and off.",
+            ),
+            |ui| {
+                let layouts = [Layout::Flexible, Layout::SideMeters, Layout::FullSpectrum];
+                let current = layouts.iter().position(|l| *l == prefs.layout).unwrap_or(0);
+                let labels = [
+                    tr("A. Co giãn", "A. Flexible"),
+                    tr("B. Cột đo", "B. Side meters"),
+                    tr("C. Toàn phổ", "C. Full spectrum"),
+                ];
+                if let Some(index) = segmented(ui, &labels, current) {
+                    prefs.layout = layouts[index];
+                }
+            },
+        );
+        row(
+            ui,
+            tr("Giảm chuyển động", "Reduce motion"),
+            tr(
+                "Tắt các hiệu ứng trượt, mờ dần và nhấp nháy của giao diện.",
+                "Turns off sliding, fading and pulsing effects in the interface.",
+            ),
+            |ui| switch(ui, &mut prefs.reduce_motion),
         );
     });
     group(ui, tr("Nghe thử", "Playback"));

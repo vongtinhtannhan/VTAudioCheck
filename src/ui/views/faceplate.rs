@@ -22,61 +22,29 @@ pub fn render_faceplate(
     materials::paint_chassis_panel(ui.painter(), rect, 0.0, FACEPLATE_BG, false);
 
     ui.horizontal_wrapped(|ui| {
-        // 1. Embossed Master Branding Crest
+        // 1. Embossed Master Branding Crest, on the same row as the buttons.
         let crest_rect = ui
-            .allocate_exact_size(Vec2::new(44.0, 44.0), egui::Sense::hover())
+            .allocate_exact_size(Vec2::new(28.0, 28.0), egui::Sense::hover())
             .0;
         materials::paint_recessed_chamber(ui.painter(), crest_rect, 4.0);
         ui.painter().image(
             logo_id,
-            crest_rect.shrink(3.0),
+            crest_rect.shrink(2.0),
             egui::Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1.0, 1.0)),
             Color32::WHITE,
         );
-
-        ui.add_space(8.0);
-        ui.allocate_ui_with_layout(
-            Vec2::new(310.0, 44.0),
-            egui::Layout::top_down(egui::Align::Min),
-            |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new("VT AUDIO CHECK")
-                            .size(17.0)
-                            .strong()
-                            .color(TEXT_PRIMARY),
-                    );
-                    ui.label(
-                        RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
-                            .size(11.0)
-                            .color(AMBER_WARM),
-                    );
-                    ui.label(
-                        RichText::new("PRECISION HI-FI CONSOLE")
-                            .size(10.0)
-                            .color(GOLD_CHAMPAGNE),
-                    );
-                    materials::paint_jewel_led(
-                        ui.painter(),
-                        ui.cursor().left_top() + Vec2::new(6.0, 10.0),
-                        3.5,
-                        AMBER_WARM,
-                        true,
-                    );
-                });
-                ui.label(
-                    RichText::new(if en {
-                        "OFFLINE ACOUSTIC INSPECTOR // STUDIO MASTERING DECK"
-                    } else {
-                        "PHÂN TÍCH CHẤT LƯỢNG ÂM THANH NGOẠI TUYẾN CHUYÊN SÂU"
-                    })
-                    .size(10.0)
-                    .color(TEXT_MUTED),
-                );
-            },
+        ui.label(
+            RichText::new("VT AUDIO CHECK")
+                .size(15.0)
+                .strong()
+                .color(TEXT_PRIMARY),
         );
-
-        ui.add_space(20.0);
+        ui.label(
+            RichText::new(concat!("v", env!("CARGO_PKG_VERSION")))
+                .size(11.0)
+                .color(AMBER_WARM),
+        );
+        ui.add_space(12.0);
 
         // 2. Primary Brushed Action Buttons
         if ui

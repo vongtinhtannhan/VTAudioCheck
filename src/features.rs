@@ -404,6 +404,7 @@ impl App {
                 starts.filter(|s| *s < here - 0.05).reduce(f64::max)
             };
             if let Some(target) = target {
+                self.motion.flash(ctx, target);
                 self.jump_to(target);
             }
         }
@@ -422,9 +423,16 @@ impl App {
         if self.tab != 0 {
             return;
         }
-        let dt = ctx.input(|i| i.stable_dt).clamp(0.001, 0.1);
         if let Some(playback) = &self.playback {
-            self.live.update(playback.tap(), playback.sample_rate(), dt);
+            // One column per time step, however often the window is drawn: animations and mouse
+            // movement repaint faster than this.
+            let now = ctx.input(|i| i.time);
+            let elapsed = now - self.live_updated.unwrap_or(f64::NEG_INFINITY);
+            if elapsed >= 0.03 {
+                let dt = elapsed.min(0.1) as f32;
+                self.live.update(playback.tap(), playback.sample_rate(), dt);
+                self.live_updated = Some(now);
+            }
             ctx.request_repaint_after(Duration::from_millis(33));
         } else if !self.live.history.is_empty() {
             self.live.reset();

@@ -57,7 +57,12 @@ pub fn show_vu_meter(
     size: Vec2,
 ) {
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-    let painter = ui.painter();
+    // Clipped: the needle's pivot lies below the dial and must not show under the meter.
+    let painter = &ui
+        .painter()
+        .with_clip_rect(rect.expand(1.0).intersect(ui.clip_rect()));
+    // Small dials have no room for the captions next to the channel name.
+    let narrow = rect.width() < 160.0;
 
     // 1. Outer meter casing (brushed metal bezel with rounded edges)
     materials::paint_chassis_panel(painter, rect, 6.0, CARD_BG, false);
@@ -157,7 +162,11 @@ pub fn show_vu_meter(
     painter.text(
         Pos2::new(dial_rect.center().x, dial_rect.top() + 14.0),
         egui::Align2::CENTER_CENTER,
-        format!("PEAK // {channel_name}"),
+        if narrow {
+            channel_name.to_string()
+        } else {
+            format!("PEAK // {channel_name}")
+        },
         FontId::proportional(11.0),
         Color32::from_rgb(110, 102, 90),
     );
@@ -169,7 +178,7 @@ pub fn show_vu_meter(
     painter.text(
         peak_led_pos - Vec2::new(14.0, 0.0),
         egui::Align2::RIGHT_CENTER,
-        "PEAK",
+        if narrow { "" } else { "PEAK" },
         FontId::proportional(8.0),
         if is_peaking {
             SIGNAL_RUBY
