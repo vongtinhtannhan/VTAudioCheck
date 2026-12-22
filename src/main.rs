@@ -161,6 +161,9 @@ struct App {
     layout: Layout,
     /// Height of the playback row measured last frame, kept free under the spectrogram.
     deck_height: f32,
+    /// Spectrum tab: only the highest frequencies, and the line where the sound stops.
+    focus_highs: bool,
+    show_cut_line: bool,
     /// Playhead on the timeline of the selected file (seconds) and the shift of the file that
     /// is actually playing (comparison file B is shifted by the alignment).
     playhead: Option<f64>,
@@ -268,6 +271,8 @@ impl App {
             layout_state: Default::default(),
             layout: Layout::default(),
             deck_height: 96.0,
+            focus_highs: false,
+            show_cut_line: true,
             playhead: None,
             play_offset: 0.,
             live: LiveAnalyzer::new(),
@@ -486,6 +491,14 @@ impl App {
             // Also stops playback of the removed file.
             self.select(self.selected);
         }
+    }
+    fn settings_window(title: &str) -> egui::Window<'_> {
+        egui::Window::new(title)
+            .id(egui::Id::unique("settings_window"))
+            .default_size([800., 600.])
+            .min_width(680.)
+            .vscroll(false)
+            .resizable(true)
     }
     fn confirm_clear_ui(&mut self, ctx: &egui::Context) {
         if !self.confirm_clear {
@@ -1630,6 +1643,16 @@ impl App {
             .report
             .as_ref()
             .and_then(|r| r.deep.as_ref());
+        let mark = self.entries[self.selected]
+            .report
+            .as_ref()
+            .filter(|r| r.deep.is_some())
+            .and_then(|r| {
+                let verdict = vt_audio_check::assessment::source_verdict(r, en);
+                ui::spectrum_view::cut_mark(&verdict, en)
+            });
+        let can_focus = !self.entries[self.selected].historical
+            || ui::spectrum_view::is_linear(&preview.display);
         let mut overlay = ui::ChamberOverlay {
             playhead,
             playing,
@@ -1647,6 +1670,10 @@ impl App {
             minimal: self.layout == Layout::FullSpectrum,
             clicked: None,
             jump: None,
+            mark,
+            show_mark: self.show_cut_line,
+            focus: self.focus_highs,
+            can_focus,
         };
         // Layout B keeps a column on the right for the meters and the playback controls.
         let side = self.layout == Layout::SideMeters;
@@ -1681,6 +1708,7 @@ impl App {
             || reset_zoom = true,
         );
         let (clicked, jump) = (overlay.clicked, overlay.jump);
+        (self.focus_highs, self.show_cut_line) = (overlay.focus, overlay.show_mark);
         if reset_zoom {
             self.zoom = [0.0, 1.0];
         }
@@ -1965,12 +1993,8 @@ impl eframe::App for App {
             .frame(egui::Frame::new().fill(ui::CHASSIS_BG).inner_margin(10))
             .show(ui, |ui| self.detail(ui));
         self.confirm_clear_ui(&ctx);
-        egui::Window::new(t("Cấu hình phân tích", en))
+        Self::settings_window(t("Cấu hình phân tích", en))
             .open(&mut self.settings)
-            .default_size([800., 600.])
-            .min_width(680.)
-            .vscroll(false)
-            .resizable(true)
             .show(&ctx, |ui| {
                 Self::preferences_ui(
                     ui,
@@ -2169,6 +2193,70 @@ mod tests {
         app.entries.clear();
         app.add(paths);
         (app, dir)
+    }
+    /// A window sized from its own content must settle, not grow a little on every frame.
+    #[test]
+    fn menu_windows_keep_their_height() {
+        use crate::features::SettingsTab as Tab;
+        let (mut app, _dir) = app_with(30);
+        let settings = [
+            Tab::Analysis,
+            Tab::Display,
+            Tab::Thresholds,
+            Tab::Interface,
+            Tab::Storage,
+            Tab::Automation,
+        ];
+        for which in 0..4 + settings.len() {
+            for screen in [Vec2::new(1400.0, 860.0), Vec2::new(1000.0, 600.0)] {
+                let ctx = egui::Context::default();
+                ui::apply_audiophile_style(&ctx);
+                app.history_open = which == 0;
+                app.table_open = which == 1;
+                app.album.open = which == 2;
+                app.duplicates.open = which == 3;
+                if which >= 4 {
+                    app.settings_ext.tab = settings[which - 4];
+                }
+                let mut sizes = Vec::new();
+                for _ in 0..40 {
+                    let input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, screen)),
+                        ..Default::default()
+                    };
+                    let mut output = ctx.run_ui(input, |ui| {
+                        let ctx = ui.ctx().clone();
+                        app.history_ui(&ctx);
+                        app.table_ui(&ctx);
+                        app.album_ui(&ctx);
+                        app.duplicates_ui(&ctx);
+                        if which >= 4 {
+                            App::settings_window("settings").show(&ctx, |ui| {
+                                App::preferences_ui(
+                                    ui,
+                                    &mut app.prefs,
+                                    &mut app.auto_deep,
+                                    &mut app.fft_size,
+                                    &mut app.settings_ext,
+                                )
+                            });
+                        }
+                    });
+                    output.textures_delta.clear();
+                    let mut heights: Vec<f32> = ctx.memory(|m| {
+                        m.areas()
+                            .visible_layer_ids()
+                            .iter()
+                            .filter_map(|layer| m.area_rect(layer.id))
+                            .map(|rect| rect.height())
+                            .collect()
+                    });
+                    heights.sort_by(f32::total_cmp);
+                    sizes.push(heights);
+                }
+                assert_eq!(sizes[5], sizes[39], "window {which} on {screen:?}");
+            }
+        }
     }
     #[test]
     fn copying_the_spectrum_puts_an_annotated_image_on_the_clipboard() {

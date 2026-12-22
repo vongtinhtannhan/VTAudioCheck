@@ -95,6 +95,9 @@ impl App {
         }
         let mut display = self.prefs.display.clone();
         display.fft_size = self.fft_size;
+        if self.focus_highs {
+            display = crate::ui::spectrum_view::linear(display);
+        }
         let (db_min, db_max) = (display.db_min, display.db_max);
         // The dB colour range only changes how stored levels are painted: it never needs a
         // re-decode, and it is kept out of detail signatures and cache keys.

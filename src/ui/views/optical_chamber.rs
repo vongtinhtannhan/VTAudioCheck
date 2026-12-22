@@ -1,4 +1,8 @@
-use super::super::{layout, materials, motion, theme::*};
+use super::super::{
+    layout, materials, motion,
+    spectrum_view::{CutMark, View},
+    theme::*,
+};
 use eframe::egui::{self, Color32, FontId, Pos2, Rect, RichText, Stroke, Ui, Vec2};
 use std::sync::Arc;
 use vt_audio_check::{
@@ -50,6 +54,13 @@ pub struct ChamberOverlay<'a> {
     pub clicked: Option<f64>,
     /// Output: previous / next marker button, in seconds.
     pub jump: Option<f64>,
+    /// Where the sound stops, once the whole file has been measured.
+    pub mark: Option<CutMark>,
+    pub show_mark: bool,
+    /// Only the highest frequencies, on a linear axis.
+    pub focus: bool,
+    /// The image can be drawn on a linear axis (history entries cannot be re-rendered).
+    pub can_focus: bool,
 }
 
 /// Covers what has been decoded but not uncovered yet, with a glowing line at the edge.
@@ -133,37 +144,57 @@ pub fn render_optical_chamber(
             _ => "Hz",
         };
         ui.label(RichText::new(t("Trục:", en)).color(TEXT_MUTED));
-        egui::ComboBox::from_id_salt("axis_opt")
-            .selected_text(axis_label)
-            .width(70.0)
-            .show_ui(ui, |ui| {
-                for (label, warp, log) in [
-                    (
-                        if en {
-                            "Hz (linear)"
-                        } else {
-                            "Hz (tuyến tính)"
-                        },
-                        FreqWarp::None,
-                        false,
-                    ),
-                    ("Hz (log)", FreqWarp::None, true),
-                    ("Mel", FreqWarp::Mel, false),
-                    ("Bark", FreqWarp::Bark, false),
-                ] {
-                    if ui
-                        .selectable_label(
-                            display_cfg.warp == warp
-                                && (warp != FreqWarp::None || display_cfg.logarithmic == log),
-                            label,
-                        )
-                        .clicked()
-                    {
-                        display_cfg.warp = warp;
-                        display_cfg.logarithmic = log;
+        // Inspecting the highs is always linear.
+        ui.add_enabled_ui(!overlay.focus, |ui| {
+            egui::ComboBox::from_id_salt("axis_opt")
+                .selected_text(axis_label)
+                .width(70.0)
+                .show_ui(ui, |ui| {
+                    for (label, warp, log) in [
+                        (
+                            if en {
+                                "Hz (linear)"
+                            } else {
+                                "Hz (tuyến tính)"
+                            },
+                            FreqWarp::None,
+                            false,
+                        ),
+                        ("Hz (log)", FreqWarp::None, true),
+                        ("Mel", FreqWarp::Mel, false),
+                        ("Bark", FreqWarp::Bark, false),
+                    ] {
+                        if ui
+                            .selectable_label(
+                                display_cfg.warp == warp
+                                    && (warp != FreqWarp::None || display_cfg.logarithmic == log),
+                                label,
+                            )
+                            .clicked()
+                        {
+                            display_cfg.warp = warp;
+                            display_cfg.logarithmic = log;
+                        }
                     }
-                }
+                });
+        });
+        ui.add_enabled_ui(overlay.can_focus || overlay.focus, |ui| {
+            ui.toggle_value(
+                &mut overlay.focus,
+                if en { "Inspect highs" } else { "Soi dải cao" },
+            )
+            .on_hover_text(if en {
+                "Spread the highest frequencies over the whole height to look for a flat cut"
+            } else {
+                "Kéo dải tần cao ra hết khung để tìm vết cắt phẳng"
             });
+        });
+        if overlay.mark.is_some() {
+            ui.toggle_value(
+                &mut overlay.show_mark,
+                if en { "Cut line" } else { "Vạch cắt" },
+            );
+        }
         ui.label(RichText::new(t("Màu:", en)).color(TEXT_MUTED));
         egui::ComboBox::from_id_salt("colormap_opt")
             .selected_text(display_cfg.colormap.label(en))
@@ -265,6 +296,12 @@ pub fn render_optical_chamber(
     let desired_width = (ui.available_width() - 140.0).max(180.0);
     let shown = detail_preview.unwrap_or(preview);
     let frequency_display: &Display = &shown.display;
+    let view = View::new(
+        frequency_display,
+        sample_rate,
+        overlay.focus,
+        overlay.mark.as_ref().map(|m| m.hz),
+    );
 
     let mut chamber_inner: Option<Rect> = None;
     ui.horizontal(|ui| {
@@ -284,10 +321,7 @@ pub fn render_optical_chamber(
                 ui.painter().text(
                     Pos2::new(rect.right() - 4.0, y),
                     egui::Align2::RIGHT_TOP,
-                    format!(
-                        "{:.1}k",
-                        frequency_display.hz_at(1.0 - tick as f32 / 4.0, sample_rate) / 1000.0
-                    ),
+                    format!("{:.1}k", view.hz_at(1.0 - tick as f32 / 4.0) / 1000.0),
                     FontId::monospace(11.0),
                     PHOSPHOR_CYAN,
                 );
@@ -357,16 +391,100 @@ pub fn render_optical_chamber(
 
             let response = ui.allocate_rect(inner_rect, egui::Sense::click_and_drag());
             let mut tint = Color32::WHITE;
-            if let Some((old, opacity)) = overlay.fade {
+            // The outgoing image may be on another axis, which a cropped view cannot show.
+            if let Some((old, opacity)) = overlay.fade.filter(|_| !view.focused()) {
                 let window =
                     Rect::from_min_max(Pos2::new(old.window[0], v0), Pos2::new(old.window[1], v1));
                 ui.painter()
                     .image(old.texture.id(), inner_rect, window, Color32::WHITE);
                 tint = Color32::WHITE.gamma_multiply(opacity);
             }
-            ui.painter().image(tex.id(), inner_rect, uv_rect, tint);
+            if view.focused() {
+                // The top of each channel's strip, stretched over that channel's share.
+                let strip = (v1 - v0) / channels as f32;
+                let height = inner_rect.height() / channels as f32;
+                for ch in 0..channels {
+                    let top = v0 + ch as f32 * strip;
+                    let target = Rect::from_min_size(
+                        inner_rect.min + Vec2::new(0.0, ch as f32 * height),
+                        Vec2::new(inner_rect.width(), height),
+                    );
+                    let part = Rect::from_min_max(
+                        Pos2::new(uv_rect.min.x, top),
+                        Pos2::new(uv_rect.max.x, top + strip * view.visible()),
+                    );
+                    ui.painter().image(tex.id(), target, part, tint);
+                }
+            } else {
+                ui.painter().image(tex.id(), inner_rect, uv_rect, tint);
+            }
             if let Some(uncovered) = overlay.reveal {
                 paint_scan_line(ui, inner_rect, *zoom, uncovered);
+            }
+
+            if overlay.focus && !view.focused() {
+                let text = ui.painter().layout_no_wrap(
+                    if en {
+                        "Drawing the highs…"
+                    } else {
+                        "Đang dựng dải cao…"
+                    }
+                    .into(),
+                    FontId::proportional(13.0),
+                    TEXT_PRIMARY,
+                );
+                let at = inner_rect.center_top() + Vec2::new(-text.size().x / 2.0, 10.0);
+                ui.painter().rect_filled(
+                    Rect::from_min_size(at, text.size()).expand(5.0),
+                    3.0,
+                    Color32::from_black_alpha(200),
+                );
+                ui.painter().galley(at, text, TEXT_PRIMARY);
+            }
+
+            // Where the sound stops.
+            if overlay.show_mark
+                && let Some(mark) = &overlay.mark
+                && let Some(fraction) = view.fraction_of(mark.hz)
+            {
+                let color = if mark.alarm { SIGNAL_RUBY } else { VFD_TEAL };
+                let height = inner_rect.height() / channels as f32;
+                for ch in 0..channels {
+                    let top = inner_rect.top() + ch as f32 * height;
+                    let y = top + (1.0 - fraction) * height;
+                    let ends = [
+                        Pos2::new(inner_rect.left(), y),
+                        Pos2::new(inner_rect.right(), y),
+                    ];
+                    // Dark underlay: the line has to read on the brightest colours too.
+                    ui.painter()
+                        .line_segment(ends, Stroke::new(3.0, Color32::from_black_alpha(150)));
+                    ui.painter().extend(egui::Shape::dashed_line(
+                        &ends,
+                        Stroke::new(1.5, color),
+                        8.0,
+                        5.0,
+                    ));
+                    if ch == 0 {
+                        let text = ui.painter().layout_no_wrap(
+                            mark.label.clone(),
+                            FontId::proportional(12.0),
+                            color,
+                        );
+                        // Below the line when there is no room above it.
+                        let above = y - text.size().y - 4.0;
+                        let at = Pos2::new(
+                            inner_rect.right() - text.size().x - 8.0,
+                            if above < top { y + 4.0 } else { above },
+                        );
+                        ui.painter().rect_filled(
+                            Rect::from_min_size(at, text.size()).expand(3.0),
+                            3.0,
+                            Color32::from_black_alpha(190),
+                        );
+                        ui.painter().galley(at, text, color);
+                    }
+                }
             }
 
             // Channel watermark text
@@ -391,7 +509,7 @@ pub fn render_optical_chamber(
                 let time = (zoom[0] + t_frac * (zoom[1] - zoom[0])) as f64 * total;
                 let fraction =
                     ((pos.y - inner_rect.top()) / (inner_rect.height() / channels as f32)).fract();
-                let hz = frequency_display.hz_at(1.0 - fraction, sample_rate);
+                let hz = view.hz_at(1.0 - fraction);
                 let caption = format!("{}  |  {:.0} Hz", clock(time), hz);
                 response.clone().on_hover_text(caption);
 

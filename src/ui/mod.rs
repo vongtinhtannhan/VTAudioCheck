@@ -1,6 +1,7 @@
 pub mod layout;
 pub mod materials;
 pub mod motion;
+pub mod spectrum_view;
 pub mod theme;
 pub mod views;
 pub mod widgets;

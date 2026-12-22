@@ -1,15 +1,15 @@
-# VT Audio Check 0.6.1
+# VT Audio Check 0.7.0
 
 Ứng dụng Windows viết bằng Rust để xem phổ nhạc, đọc thông tin và tự kiểm tra sâu. Mọi xử lý chạy trên máy, không cần tài khoản hoặc tải nhạc lên mạng. Ngoại lệ duy nhất là mục báo bản mới (mặc định bật, tắt được trong Cấu hình → Giao diện): lúc khởi động app hỏi file.vppdangngoan.shop phiên bản mới nhất và không gửi dữ liệu nào về file của bạn.
 
 ## Chạy
 
 - Mở `VT Audio Check.exe` ở thư mục gốc hoặc trong `dist/portable`. Mỗi lần khởi động, cửa sổ mặc định maximized (phóng to vùng làm việc); vẫn có thể khôi phục kích thước cửa sổ.
-- Gói portable: `dist/VT-Audio-Check-0.6.1-Windows-x64.zip`.
-- Installer theo người dùng, không yêu cầu admin: `dist/VT-Audio-Check-0.6.1-Setup.exe`.
-- Mã nguồn đóng gói: `dist/VT-Audio-Check-0.6.1-Source.zip`.
+- Gói portable: `dist/VT-Audio-Check-0.7.0-Windows-x64.zip`.
+- Installer theo người dùng, không yêu cầu admin: `dist/VT-Audio-Check-0.7.0-Setup.exe`.
+- Mã nguồn đóng gói: `dist/VT-Audio-Check-0.7.0-Source.zip`.
 
-Nếu executable cũ đang mở và không thể thay thế, bản mới được đặt tên `VT Audio Check 0.6.1.exe`. Giữ thư mục `tools` cạnh executable khi di chuyển.
+Nếu executable cũ đang mở và không thể thay thế, bản mới được đặt tên `VT Audio Check 0.7.0.exe`. Giữ thư mục `tools` cạnh executable khi di chuyển.
 
 Luồng mặc định: **Mở file → metadata và phổ vẽ dần → phổ tổng quan hoàn tất → tự kiểm tra sâu**. Dừng kiểm tra sâu vẫn giữ phổ. Không tự thay liên kết định dạng nhạc của Windows.
 

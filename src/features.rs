@@ -1039,6 +1039,17 @@ impl App {
                 {
                     export = true;
                 }
+                // Up here, not under the list: the list takes all the height that is left, so
+                // anything after it would make the window grow on every frame.
+                ui.label(
+                    RichText::new(format!(
+                        "{} {}",
+                        rows.len(),
+                        if en { "rows" } else { "dòng" }
+                    ))
+                    .small()
+                    .color(ui::TEXT_MUTED),
+                );
             });
             ui.add_space(4.0);
             egui::ScrollArea::horizontal().show(ui, |ui| {
@@ -1144,15 +1155,6 @@ impl App {
                         }
                     });
             });
-            ui.label(
-                RichText::new(format!(
-                    "{} {}",
-                    rows.len(),
-                    if en { "rows" } else { "dòng" }
-                ))
-                .small()
-                .color(ui::TEXT_MUTED),
-            );
         });
         self.table_open = open;
         (self.table.sort, self.table.descending) = sort;

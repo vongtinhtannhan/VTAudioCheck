@@ -1,6 +1,6 @@
 [package]
 name = "vt-audio-check"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 description = "Offline Windows audio inspector and spectrogram viewer"
 license = "MIT"
