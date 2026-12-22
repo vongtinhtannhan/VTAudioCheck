@@ -87,6 +87,7 @@ pub fn render_tape_vault(
             true,
         );
         ui.add_space(14.0);
+        ui.add_space(14.0);
         ui.label(
             RichText::new(if en {
                 "MASTER TAPE VAULT"

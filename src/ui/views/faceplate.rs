@@ -18,9 +18,6 @@ pub fn render_faceplate(
     mut export_ui: impl FnMut(&mut Ui),
     mut help_ui: impl FnMut(&mut Ui),
 ) {
-    let rect = ui.available_rect_before_wrap();
-    materials::paint_chassis_panel(ui.painter(), rect, 0.0, FACEPLATE_BG, false);
-
     ui.horizontal_wrapped(|ui| {
         // 1. Embossed Master Branding Crest, on the same row as the buttons.
         let crest_rect = ui

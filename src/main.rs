@@ -1923,6 +1923,11 @@ impl eframe::App for App {
         egui::Panel::bottom("status")
             .resizable(false)
             .min_size(36.)
+            .frame(
+                egui::Frame::new()
+                    .fill(ui::FACEPLATE_BG)
+                    .inner_margin(egui::Margin::symmetric(14, 6)),
+            )
             .show(ui, |ui| {
                 ui::render_status_annunciator(
                     ui,
@@ -2021,7 +2026,7 @@ impl eframe::App for App {
                     );
                     if let Some(warning) = &self.backend_warning {
                         ui.label(
-                            RichText::new(format!("⚠ {warning}"))
+                            RichText::new(format!("! {warning}"))
                                 .size(11.0)
                                 .color(ui::AMBER_WARM),
                         );

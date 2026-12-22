@@ -15,10 +15,6 @@ pub fn render_status_annunciator(
     on_stop_active: impl FnOnce(),
     on_stop_playback: impl FnOnce(),
 ) {
-    let rect = ui.available_rect_before_wrap();
-    // VFD Chassis bar
-    materials::paint_chassis_panel(ui.painter(), rect, 0.0, FACEPLATE_BG, false);
-
     ui.horizontal_wrapped(|ui| {
         ui.add_space(4.0);
 
@@ -32,6 +28,7 @@ pub fn render_status_annunciator(
                 AMBER_WARM,
                 motion::pulse(ui.ctx()),
             );
+            ui.add_space(14.0);
             ui.add_space(14.0);
             ui.label(
                 RichText::new(format!("BUSY // {status}"))
@@ -98,6 +95,7 @@ pub fn render_status_annunciator(
                 true,
             );
             ui.add_space(14.0);
+            ui.add_space(14.0);
             ui.label(RichText::new(t("SẴN SÀNG", en)).strong().color(VFD_TEAL));
         }
 
@@ -110,6 +108,7 @@ pub fn render_status_annunciator(
                 PHOSPHOR_CYAN,
                 motion::pulse(ui.ctx()),
             );
+            ui.add_space(14.0);
             ui.add_space(12.0);
             ui.label(
                 RichText::new(if en {
@@ -132,6 +131,7 @@ pub fn render_status_annunciator(
                 true,
             );
             ui.add_space(14.0);
+            ui.add_space(14.0);
             ui.label(RichText::new("MONITORING LIVE").color(GOLD_CHAMPAGNE));
             if ui
                 .button(RichText::new("Dừng nghe").color(TEXT_PRIMARY))
@@ -150,6 +150,7 @@ pub fn render_status_annunciator(
                 GOLD_CHAMPAGNE,
                 motion::pulse(ui.ctx()),
             );
+            ui.add_space(14.0);
             ui.add_space(12.0);
             ui.label(
                 RichText::new(t("Đang xuất…", en))

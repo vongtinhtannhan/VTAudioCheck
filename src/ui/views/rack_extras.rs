@@ -111,14 +111,14 @@ pub fn render_rack_extras(
                                 RichText::new(if en {
                                     format!(
                                         "{} measured loudness suggests {:+.2} dB (tag differs by {:+.1} dB)",
-                                        if off { "⚠" } else { "OK" },
+                                        if off { "!" } else { "OK" },
                                         gain - deviation,
                                         deviation
                                     )
                                 } else {
                                     format!(
                                         "{} LUFS đo được gợi ý {:+.2} dB (tag lệch {:+.1} dB)",
-                                        if off { "⚠" } else { "OK" },
+                                        if off { "!" } else { "OK" },
                                         gain - deviation,
                                         deviation
                                     )

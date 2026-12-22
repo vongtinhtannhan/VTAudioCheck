@@ -142,7 +142,7 @@ pub fn render_rack_metrics(
 
                     if deep.identical_channels {
                         ui.add_space(12.0);
-                        ui.label(RichText::new("⚠ DUAL MONO (IDENTICAL L/R)").color(AMBER_WARM));
+                        ui.label(RichText::new("! DUAL MONO (IDENTICAL L/R)").color(AMBER_WARM));
                     }
                 });
             });

@@ -44,7 +44,8 @@ pub fn apply_audiophile_style(ctx: &egui::Context) {
     style.visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
 
     style.visuals.widgets.inactive.weak_bg_fill = CARD_BG;
-    style.visuals.widgets.inactive.bg_fill = CARD_BG;
+    // Fill of check boxes and slider handles: lighter than the menus they sit in.
+    style.visuals.widgets.inactive.bg_fill = Color32::from_rgb(58, 72, 94);
     style.visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, BEZEL_STROKE);
     style.visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT_PRIMARY);
 
